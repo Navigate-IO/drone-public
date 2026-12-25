@@ -1,0 +1,9 @@
+# Fully static binaries for the Pis, linked with the linker that ships with
+# Rust: no cross toolchain, and no dependency on the Pi's glibc version.
+[target.armv7-unknown-linux-musleabihf]
+linker = "rust-lld"
+rustflags = ["-Clink-self-contained=yes"]
+
+[target.aarch64-unknown-linux-musl]
+linker = "rust-lld"
+rustflags = ["-Clink-self-contained=yes"]

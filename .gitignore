@@ -1,0 +1,17 @@
+# Build output
+/server-rs/target/
+/server/build/
+/server/.gradle/
+.gradle/
+
+# Written by the server while it runs
+Output/
+drone_gps_log.txt
+
+# Editors and OS
+.idea/
+.vscode/
+*.iml
+*.swp
+.DS_Store
+__pycache__/
