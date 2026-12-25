@@ -1,0 +1,21 @@
+[package]
+name = "drone-server"
+version = "3.0.0"
+edition = "2021"
+description = "NavigateIO drone server: collects ground-node data and relays it over HaLow mesh and LTE"
+publish = false
+
+[dependencies]
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+serialport = { version = "4", default-features = false }
+socket2 = { version = "0.6", features = ["all"] }
+tokio = { version = "1", features = ["rt", "net", "signal", "time", "macros"] }
+ureq = { version = "3", default-features = false }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
