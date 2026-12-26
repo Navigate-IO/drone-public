@@ -190,3 +190,45 @@ fn a_large_upload_fits() {
     let d = drone(json!({}));
     assert_eq!(d.post("/", &rval(4, &(0..60_000).collect::<Vec<_>>()))["serv"]["srep"], "buby");
 }
+
+#[test]
+fn a_laptop_can_list_and_fetch_the_recordings() {
+    let d = drone(json!({}));
+    assert_eq!(d.get("/recordings")["quietSeconds"], Value::Null);
+    d.post("/", &rval(4, &[1000]));
+    std::fs::write(d.dir.join("drone_gps_log.txt"), "gps").unwrap();
+    std::fs::create_dir_all(d.dir.join("Output/reports")).unwrap();
+    std::fs::write(d.dir.join("Output/reports/a.html"), "report").unwrap();
+
+    let list = d.get("/recordings");
+    let names: Vec<_> = list["files"].as_array().unwrap().iter().map(|f| f["name"].as_str().unwrap()).collect();
+    // The server's own replies are not data, so they are left out.
+    assert_eq!((names.len(), names[0], names[2]), (3, "drone_gps_log.txt", "reports/a.html"));
+    assert!(names[1].starts_with("messages/com.drone.data.ClientData_"));
+    assert!(list["quietSeconds"].as_i64().unwrap() < 5);
+
+    let id = list["drone"].as_str().unwrap();
+    let text = d.call("GET", &format!("/recordings/{id}/{}", names[1]), "", "*/*", "").2;
+    assert_eq!(text.len() as u64, list["files"][1]["size"].as_u64().unwrap());
+    assert_eq!(serde_json::from_str::<Value>(&text).unwrap()["data"]["dump"][0]["ts"], 1000);
+}
+
+#[test]
+fn only_this_drones_recordings_can_be_fetched() {
+    let d = drone(json!({}));
+    std::fs::write(d.dir.join("drone_gps_log.txt"), "gps").unwrap();
+    std::fs::write(d.dir.join("secret"), "x").unwrap();
+    let id = d.get("/recordings")["drone"].as_str().unwrap().to_string();
+    let status = |path: String| d.call("GET", &path, "", "*/*", "").0;
+    assert_eq!(status(format!("/recordings/{id}/drone_gps_log.txt")), 200);
+    // Every drone has the same address, so the laptop may have switched to another one.
+    assert_eq!(status("/recordings/other/drone_gps_log.txt".into()), 404);
+    for path in ["secret", "messages/..%2F..%2Fsecret", "%2Fetc%2Fpasswd", "messages/a/b", "messages"] {
+        assert_eq!(status(format!("/recordings/{id}/{path}")), 404, "{path}");
+    }
+}
+
+#[test]
+fn the_laptop_program_comes_from_the_drone() {
+    assert!(drone(json!({})).call("GET", "/receive.py", "", "*/*", "").2.starts_with("#!/usr/bin/env python3"));
+}

@@ -6,6 +6,7 @@ pub mod http;
 pub mod model;
 pub mod nmea;
 pub mod protocol;
+pub mod recordings;
 pub mod store;
 
 /// Milliseconds since 1970.

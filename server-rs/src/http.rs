@@ -5,12 +5,12 @@ use crate::{
     forward::Forwarder,
     gps::Latest,
     model::{ClientData, Reply},
-    protocol,
+    protocol, recordings,
     store::Store,
 };
 use axum::{
     body::Bytes,
-    extract::{DefaultBodyLimit, Request, State},
+    extract::{DefaultBodyLimit, Path as UrlPath, Request, State},
     http::{header, HeaderMap, StatusCode},
     middleware::{self, Next},
     response::{Html, IntoResponse, Response},
@@ -21,7 +21,7 @@ use axum::{
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -38,6 +38,8 @@ struct App {
     lte_targets: Vec<String>,
     store: Mutex<Store>,
     archive: Archive,
+    working_dir: PathBuf,
+    drone_id: String,
     forwarder: Arc<Forwarder>,
     gps: Latest,
 }
@@ -58,6 +60,8 @@ pub async fn serve(
         lte_targets: config.lte_drone_targets.clone(),
         store: Mutex::new(Store::new(&config.team_name, config.take_off_time)),
         archive: Archive::new(working_dir),
+        working_dir: working_dir.into(),
+        drone_id: recordings::drone_id(),
         forwarder,
         gps,
     });
@@ -69,6 +73,9 @@ pub async fn serve(
         .route("/getBigDump", get(big_dump))
         .route("/getIncrementalDump", get(incremental_dump))
         .route("/api/drone-gps", get(drone_gps))
+        .route("/recordings", get(list_recordings))
+        .route("/recordings/{drone}/{*name}", get(recording))
+        .route("/receive.py", get(|| async { include_str!("../../laptop/receive.py") }))
         .layer(DefaultBodyLimit::max(MAX_BODY))
         .layer(middleware::from_fn(move |request: Request, next: Next| async move {
             tokio::time::timeout(request_timeout, next.run(request))
@@ -256,6 +263,18 @@ async fn dump(State(app): Shared, take: fn(&mut Store, i64) -> Value) -> Result<
         json_response(&value)
     })
     .await
+}
+
+async fn list_recordings(State(app): Shared) -> Result<Response, StatusCode> {
+    blocking(move || json_response(&json!(recordings::list(&app.working_dir, &app.drone_id, crate::now_ms())))).await
+}
+
+async fn recording(
+    State(app): Shared,
+    UrlPath((drone, name)): UrlPath<(String, String)>,
+) -> Result<Vec<u8>, StatusCode> {
+    let path = recordings::path(&app.working_dir, &name).filter(|_| drone == app.drone_id).ok_or(StatusCode::NOT_FOUND)?;
+    blocking(move || std::fs::read(path)).await?.map_err(|_| StatusCode::NOT_FOUND)
 }
 
 async fn drone_gps(State(app): Shared) -> Response {
