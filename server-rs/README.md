@@ -14,6 +14,7 @@ It has been tested on a PC and, for the ARM builds, in an emulator. It has not y
 
 ```bash
 cargo test          # unit tests, plus tests over real sockets and a simulated serial port
+(cd .. && python3 -m unittest discover laptop)
 ./build.sh          # tests, then writes ../deployment/drone-server-{armv7l,aarch64}
 ```
 
@@ -46,10 +47,32 @@ ExecStart=/bin/sh -c 'exec ./drone-server-$(uname -m)'
 | `GET /getBigDump`, or `GET /` with `Accept: application/json` | Everything stored |
 | `GET /getIncrementalDump` | What is new since the last call |
 | `GET /api/drone-gps` | Latest reading from the drone's GPS; 204 if there is none yet |
+| `GET /recordings` | The drone's id, the files it has recorded, and how long ago the last upload came in |
+| `GET /recordings/<drone id>/<name>` | One of those files |
+| `GET /receive.py` | The laptop program below |
 
 `server_config.json` has the same keys as before. `lteBridgeUrl` is new and optional (default `http://localhost:8099`). An empty `lteDroneTargets` still means **broadcast to every drone**, not "off".
 
 Readings are kept in memory and are gone after a restart, as before. Every upload is also saved in `Output/messages/`.
+
+## Copy the recordings to a laptop
+
+`../laptop/receive.py` copies them by itself. The laptop needs Python 3.9 or newer, nothing else. The drone hands out the program too:
+
+```bash
+curl -O http://192.168.40.20/receive.py     # on the uas6 Wi-Fi, once
+python3 receive.py                          # leave it running
+```
+
+It waits until no ground node has uploaded for 2 minutes, or 5 minutes at most, then copies everything new to `~/drone-recordings/<drone>/`. It remembers what it has, so nothing is copied twice, and a transfer that breaks off continues later. `--quiet-minutes`, `--wait-minutes`, `--folder` and `--once` change this.
+
+- `messages/`: every upload, as saved in `Output/messages/`, from before a restart too. `readings.csv`: all readings in them as one table.
+- `drone_gps_log.txt`: the drone's own position.
+- `reports/`: test reports, on the drone image only.
+
+The drone keeps its copy. Anyone on `uas6` or the mesh can fetch the recordings, as with `/getBigDump`.
+
+The server has no time limit: it runs until it is stopped or the drone is switched off.
 
 ## Fixed compared with the Java server
 
@@ -77,4 +100,4 @@ Readings are kept in memory and are gone after a restart, as before. Every uploa
 
 ## Layout
 
-`http.rs` routes, `protocol.rs` the node exchange, `store.rs` readings and dumps, `forward.rs` mesh and LTE, `gps.rs` serial port, `nmea.rs` GPS sentences, `archive.rs` files, `model.rs` JSON types, `config.rs`.
+`http.rs` routes, `protocol.rs` the node exchange, `store.rs` readings and dumps, `forward.rs` mesh and LTE, `gps.rs` serial port, `nmea.rs` GPS sentences, `archive.rs` and `recordings.rs` files, `model.rs` JSON types, `config.rs`.
